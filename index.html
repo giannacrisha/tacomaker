@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌮 Taco Shop</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #1a0800;
+      overflow: hidden;
+      font-family: 'Georgia', serif;
+      color: #fff;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+      position: fixed;
+      top: 0; left: 0;
+      z-index: 0;
+    }
+
+    #ui {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      z-index: 1;
+    }
+
+    /* ── Top bar ── */
+    #top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 20px;
+      background: rgba(0,0,0,0.75);
+      border-bottom: 2px solid #c06000;
+      flex-shrink: 0;
+    }
+
+    .stat { font-size: 1.1rem; }
+    .stat b { color: #ffd700; }
+
+    #title {
+      font-size: 1.4rem;
+      color: #ff8c00;
+      text-shadow: 0 0 12px #ff4500aa;
+      letter-spacing: 2px;
+    }
+
+    /* ── Timer ── */
+    #timer-track {
+      width: 100%;
+      height: 7px;
+      background: #222;
+      flex-shrink: 0;
+    }
+    #timer-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(to right, #ff4500, #ffd700);
+      transition: width 0.12s linear, background 0.5s;
+    }
+
+    /* ── Main row ── */
+    #main-row {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* ── Panels ── */
+    .side-panel {
+      width: 210px;
+      padding: 14px 12px;
+      background: rgba(0,0,0,0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+      overflow-y: auto;
+    }
+    #order-panel { border-right: 2px solid #6b3a1f; }
+    #taco-panel  { border-left:  2px solid #6b3a1f; }
+
+    .panel-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #ff8c00;
+      margin-bottom: 4px;
+    }
+
+    .order-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: 5px;
+      font-size: 0.88rem;
+      background: rgba(255,255,255,0.05);
+      transition: background 0.25s, opacity 0.25s;
+    }
+    .order-item.ticked {
+      background: rgba(0,200,80,0.18);
+      opacity: 0.6;
+      text-decoration: line-through;
+    }
+
+    .taco-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      font-size: 0.85rem;
+      border-radius: 4px;
+    }
+    .taco-item.extra { color: #ff7070; }
+
+    #customer-quote {
+      margin-top: auto;
+      padding-top: 10px;
+      font-size: 0.82rem;
+      color: #bbb;
+      font-style: italic;
+      border-top: 1px solid #444;
+    }
+    #customer-quote b { color: #ff8c00; font-style: normal; }
+
+    /* serve button inside taco panel */
+    #serve-btn {
+      margin-top: auto;
+      padding: 10px 0;
+      background: linear-gradient(135deg, #c03000, #ff6600);
+      border: none;
+      border-radius: 7px;
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: bold;
+      letter-spacing: 1px;
+      cursor: pointer;
+      pointer-events: all;
+      transition: filter 0.15s, transform 0.1s;
+    }
+    #serve-btn:hover:not(:disabled) { filter: brightness(1.2); transform: scale(1.03); }
+    #serve-btn:active:not(:disabled) { transform: scale(0.98); }
+    #serve-btn:disabled { background: #333; color: #666; cursor: default; }
+
+    /* ── Ingredient bar ── */
+    #ing-bar {
+      flex-shrink: 0;
+      padding: 10px 14px 12px;
+      background: rgba(0,0,0,0.8);
+      border-top: 2px solid #c06000;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      pointer-events: all;
+    }
+
+    .ing-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 7px 11px;
+      background: rgba(100,50,10,0.7);
+      border: 2px solid #6b3a1f;
+      border-radius: 8px;
+      cursor: pointer;
+      color: #fff;
+      font-size: 0.75rem;
+      transition: background 0.12s, border-color 0.12s, transform 0.1s;
+      min-width: 64px;
+    }
+    .ing-btn .em { font-size: 1.6rem; line-height: 1; }
+    .ing-btn:hover  { background: rgba(180,90,20,0.85); border-color: #ffa500; transform: translateY(-2px); }
+    .ing-btn:active { transform: translateY(0); }
+    .ing-btn.used   { border-color: #2d8b22; background: rgba(30,80,20,0.6); }
+
+    /* ── Result overlay ── */
+    #result-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 50;
+      justify-content: center;
+      align-items: center;
+      pointer-events: all;
+    }
+    #result-overlay.show { display: flex; }
+
+    #result-box {
+      background: #1a0800;
+      border: 3px solid #ff8c00;
+      border-radius: 16px;
+      padding: 32px 48px;
+      text-align: center;
+      max-width: 400px;
+      animation: popIn 0.25s ease-out;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.7); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    #result-box h2 { font-size: 1.9rem; margin-bottom: 10px; }
+    #result-box p  { font-size: 1rem; color: #ffd070; margin: 5px 0; }
+    #result-box .details { font-size: 0.88rem; color: #aaa; margin-top: 8px; }
+
+    #next-btn {
+      margin-top: 18px;
+      padding: 10px 32px;
+      background: #d03000;
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    #next-btn:hover { background: #ff4500; }
+
+    /* ── Game Over ── */
+    #gameover {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.92);
+      z-index: 100;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+      pointer-events: all;
+    }
+    #gameover.show { display: flex; }
+    #gameover .big { font-size: 4rem; }
+    #gameover h1   { font-size: 2.6rem; color: #ff8c00; text-shadow: 0 0 20px #ff4500; }
+    #gameover .stats { font-size: 1.2rem; color: #ffd700; line-height: 1.8; }
+    #gameover button {
+      padding: 12px 36px;
+      background: #c03000;
+      border: none;
+      border-radius: 9px;
+      color: #fff;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    #gameover button:hover { background: #ff4500; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed;
+      bottom: 90px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.85);
+      color: #fff;
+      padding: 7px 16px;
+      border-radius: 7px;
+      font-size: 0.9rem;
+      pointer-events: none;
+      z-index: 90;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <!-- Top bar -->
+  <div id="top-bar">
+    <div class="stat">💰 $<b id="money">0</b></div>
+    <div id="title">🌮 TACO SHOP 🌮</div>
+    <div class="stat">Customer <b id="cust-num">1</b> / 10</div>
+  </div>
+  <div id="timer-track"><div id="timer-fill"></div></div>
+
+  <!-- Main content row -->
+  <div id="main-row">
+    <!-- Order panel -->
+    <div class="side-panel" id="order-panel">
+      <div class="panel-title">📋 Their Order</div>
+      <div id="order-items"></div>
+      <div id="customer-quote"></div>
+    </div>
+
+    <!-- 3-D viewport fills the middle -->
+    <div style="flex:1"></div>
+
+    <!-- Taco panel -->
+    <div class="side-panel" id="taco-panel">
+      <div class="panel-title">🌮 Your Taco</div>
+      <div id="taco-items"></div>
+      <button id="serve-btn" disabled>SERVE IT!</button>
+    </div>
+  </div>
+
+  <!-- Ingredient bar -->
+  <div id="ing-bar"></div>
+</div>
+
+<!-- Result overlay -->
+<div id="result-overlay">
+  <div id="result-box">
+    <h2 id="res-title"></h2>
+    <p  id="res-body"></p>
+    <p  id="res-money"></p>
+    <div class="details" id="res-details"></div>
+    <button id="next-btn">Next Customer →</button>
+  </div>
+</div>
+
+<!-- Game over -->
+<div id="gameover">
+  <div class="big">🌮</div>
+  <h1>CLOSING TIME!</h1>
+  <div class="stats">
+    <div>You served 10 customers!</div>
+    <div>Total earned: $<span id="final-money">0</span></div>
+    <div id="final-rating"></div>
+  </div>
+  <button id="play-again">Play Again 🌮</button>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+// ─────────────────────────────────────────────
+//  DATA
+// ─────────────────────────────────────────────
+
+const INGREDIENTS = [
+  { id:'hard_shell',  name:'Hard Shell',    emoji:'🌮', color:0xE8B84B, group:'shell'   },
+  { id:'soft_shell',  name:'Soft Tortilla', emoji:'🫓', color:0xF0DFA0, group:'shell'   },
+  { id:'beef',        name:'Beef',          emoji:'🥩', color:0x8B2000, group:'protein' },
+  { id:'chicken',     name:'Chicken',       emoji:'🍗', color:0xC8882A, group:'protein' },
+  { id:'beans',       name:'Black Beans',   emoji:'🫘', color:0x3B1A08, group:'protein' },
+  { id:'cheese',      name:'Cheese',        emoji:'🧀', color:0xFFCC00, group:'topping' },
+  { id:'lettuce',     name:'Lettuce',       emoji:'🥬', color:0x2D9B22, group:'topping' },
+  { id:'tomato',      name:'Tomato',        emoji:'🍅', color:0xCC2200, group:'topping' },
+  { id:'salsa',       name:'Salsa',         emoji:'🌶️', color:0xFF4400, group:'topping' },
+  { id:'sour_cream',  name:'Sour Cream',    emoji:'🥛', color:0xFFF4E0, group:'topping' },
+  { id:'guac',        name:'Guacamole',     emoji:'🥑', color:0x2E7D32, group:'topping' },
+  { id:'jalapeno',    name:'Jalapeño',      emoji:'🌶',  color:0x1B5E20, group:'topping' },
+];
+
+const NAMES    = ['Maria','Jake','Sofia','Carlos','Emily','Marco','Luna','Diego','Lily','Rodrigo'];
+const COLORS   = [0xFF6B9D,0x4ECDC4,0x45B7D1,0xFFA07A,0x98D8A8,0xDDA0DD,0xF0E68C,0x87CEEB,0xFFA040,0x90EE90];
+const PHRASES  = [
+  '"One taco please!"',
+  '"I\'m starving over here!"',
+  '"Make it good!"',
+  '"Best taco place ever!"',
+  '"Extra guac, por favor!"',
+  '"Hit me with the usual!"',
+  '"Surprise me… kinda."',
+  '"To go please!"',
+  '"I\'ve been dreaming of this."',
+  '"Don\'t mess it up!"',
+];
+
+// ─────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────
+
+const G = {
+  money       : 0,
+  custIdx     : 0,    // 0-9
+  currentOrder: [],
+  currentTaco : [],
+  phase       : 'idle',  // idle | building | served
+  timerMax    : 40,
+  timerLeft   : 40,
+  timerOn     : false,
+};
+
+// ─────────────────────────────────────────────
+//  THREE.JS SETUP
+// ─────────────────────────────────────────────
+
+const canvas   = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+
+const scene  = new THREE.Scene();
+scene.background = new THREE.Color(0x100500);
+scene.fog        = new THREE.Fog(0x100500, 18, 35);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 80);
+camera.position.set(0, 8.5, 11);
+camera.lookAt(0, 0.5, -1);
+
+// Lights
+scene.add(new THREE.AmbientLight(0xffe8c0, 0.55));
+
+const sun = new THREE.DirectionalLight(0xffb060, 1.1);
+sun.position.set(4, 10, 5);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left:-9, right:9, top:9, bottom:-9, near:0.1, far:30 });
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+
+const fillLight = new THREE.PointLight(0xff5500, 0.7, 18);
+fillLight.position.set(-5, 5, 3);
+scene.add(fillLight);
+
+const signGlow = new THREE.PointLight(0xffaa00, 1.8, 10);
+signGlow.position.set(0, 7, -6);
+scene.add(signGlow);
+
+// ─────────────────────────────────────────────
+//  SCENE GEOMETRY (shop interior)
+// ─────────────────────────────────────────────
+
+function box(w,h,d,color,rx=0,ry=0,rz=0) {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshLambertMaterial({ color })
+  );
+  m.rotation.set(rx,ry,rz);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+// Floor
+const floor = box(30,0.1,30, 0x2A0C00);
+floor.position.set(0,-0.55,0);
+scene.add(floor);
+
+// Back wall
+const backWall = box(20,12,0.4, 0x4A2000);
+backWall.position.set(0,5.5,-7.2);
+scene.add(backWall);
+
+// Side walls
+[-9.8,9.8].forEach(x => {
+  const w = box(0.4,12,22, 0x3D1800);
+  w.position.set(x,5.5,0);
+  scene.add(w);
+});
+
+// Ceiling
+const ceiling = box(20,0.3,22, 0x2A0C00);
+ceiling.position.set(0,11.5,0);
+scene.add(ceiling);
+
+// Hanging lamp
+const lampBody = box(0.5,0.6,0.5, 0x888800);
+lampBody.position.set(0,9.2,-1);
+scene.add(lampBody);
+const lampBulb = new THREE.PointLight(0xffdd80, 1.2, 12);
+lampBulb.position.set(0,8.8,-1);
+scene.add(lampBulb);
+const lampCord = box(0.06,2,0.06, 0x555500);
+lampCord.position.set(0,10.2,-1);
+scene.add(lampCord);
+
+// Neon sign frame
+const signFrame = box(6.4,1.9,0.3, 0x3B1A00);
+signFrame.position.set(0,8,-6.9);
+scene.add(signFrame);
+// Sign face (orange)
+const signFace = box(6,1.5,0.25, 0xdd6600);
+signFace.position.set(0,8,-6.75);
+scene.add(signFace);
+
+// Wall shelf with "bottles"
+[-2.5,0,2.5].forEach(x => {
+  const bottle = box(0.25,0.55,0.25, 0x1a4a1a);
+  bottle.position.set(x,5.2,-6.9);
+  scene.add(bottle);
+  const top = box(0.15,0.15,0.15, 0x882200);
+  top.position.set(x,5.6,-6.9);
+  scene.add(top);
+});
+const shelf = box(7,0.1,0.3, 0x5A2800);
+shelf.position.set(0,4.85,-6.9);
+scene.add(shelf);
+
+// Counter base
+const counterBase = box(13,1.4,2.8, 0x5A2800);
+counterBase.position.set(0,0.15,-0.5);
+scene.add(counterBase);
+
+// Counter top (lighter wood)
+const counterTop = box(13.3,0.15,3.0, 0xB07840);
+counterTop.position.set(0,0.88,-0.5);
+scene.add(counterTop);
+
+// Counter front panel (decorative)
+const counterFront = box(13.1,0.7,0.12, 0x7A3800);
+counterFront.position.set(0,0.52,1.34);
+scene.add(counterFront);
+
+// Plate on counter
+const plateGeo = new THREE.CylinderGeometry(1.3,1.3,0.06,32);
+const plate = new THREE.Mesh(plateGeo, new THREE.MeshLambertMaterial({ color:0xEEEEEE }));
+plate.position.set(2.5,0.96,-0.4);
+plate.receiveShadow = true;
+scene.add(plate);
+
+// Decorative tile strip on back of counter
+const tiles = box(13,0.5,0.15, 0x8B5020);
+tiles.position.set(0,1.12,-1.92);
+scene.add(tiles);
+
+// ─────────────────────────────────────────────
+//  TACO VISUALIZATION
+// ─────────────────────────────────────────────
+
+// Shell group — lives on the plate
+const tacoGroup = new THREE.Group();
+tacoGroup.position.set(2.5, 0.99, -0.4);
+scene.add(tacoGroup);
+
+let tacoLayers3D = [];
+let shellLeft3D  = null;
+let shellRight3D = null;
+
+function buildShell3D(ingId) {
+  // Remove old shell meshes
+  [shellLeft3D, shellRight3D].forEach(m => { if(m){ tacoGroup.remove(m); m.geometry.dispose(); }});
+
+  const ing  = INGREDIENTS.find(i => i.id === ingId);
+  const mat  = new THREE.MeshLambertMaterial({ color: ing.color, side: THREE.DoubleSide });
+
+  // Two angled halves forming a V / taco shape
+  const geo  = new THREE.BoxGeometry(1.9, 0.06, 0.7);
+  shellLeft3D  = new THREE.Mesh(geo, mat);
+  shellRight3D = new THREE.Mesh(geo, mat);
+
+  shellLeft3D .rotation.z =  0.55;
+  shellRight3D.rotation.z = -0.55;
+  shellLeft3D .position.set(-0.28, -0.08, 0);
+  shellRight3D.position.set( 0.28, -0.08, 0);
+
+  tacoGroup.add(shellLeft3D);
+  tacoGroup.add(shellRight3D);
+}
+
+function addLayer3D(ingId) {
+  const ing   = INGREDIENTS.find(i => i.id === ingId);
+  const idx   = tacoLayers3D.length;
+  const geo   = new THREE.BoxGeometry(1.55 - idx*0.05, 0.1, 0.55 - idx*0.02);
+  const mat   = new THREE.MeshLambertMaterial({ color: ing.color });
+  const layer = new THREE.Mesh(geo, mat);
+  layer.castShadow = true;
+
+  const targetY = 0.05 + idx * 0.11;
+  layer.position.set(0, targetY + 1.2, 0); // start high
+
+  tacoGroup.add(layer);
+  tacoLayers3D.push(layer);
+
+  // Animate drop
+  const t0 = performance.now();
+  (function drop() {
+    const p = Math.min((performance.now()-t0)/280, 1);
+    const e = 1-Math.pow(1-p,3);
+    layer.position.y = (targetY + 1.2) + (targetY - (targetY + 1.2))*e;
+    if(p<1) requestAnimationFrame(drop);
+  })();
+}
+
+function clearTaco3D() {
+  tacoLayers3D.forEach(m => { tacoGroup.remove(m); m.geometry.dispose(); });
+  tacoLayers3D = [];
+  [shellLeft3D, shellRight3D].forEach(m => { if(m){ tacoGroup.remove(m); m.geometry.dispose(); }});
+  shellLeft3D = shellRight3D = null;
+}
+
+// ─────────────────────────────────────────────
+//  CUSTOMER CHARACTER
+// ─────────────────────────────────────────────
+
+const custGroup = new THREE.Group();
+scene.add(custGroup);
+custGroup.visible = false;
+
+function buildCustomer(colorIdx) {
+  while(custGroup.children.length) {
+    const c = custGroup.children[0];
+    custGroup.remove(c);
+    c.geometry?.dispose();
+  }
+  const bodyCol = COLORS[colorIdx % COLORS.length];
+  const skin    = 0xFFCFA0;
+
+  const add = (geo,col,px,py,pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(...geo), new THREE.MeshLambertMaterial({color:col}));
+    m.position.set(px,py,pz);
+    m.castShadow = true;
+    custGroup.add(m);
+    return m;
+  };
+
+  add([0.75,1.1,0.45], bodyCol,  0, 0.55, 0);      // body
+  add([0.55,0.55,0.5], skin,     0, 1.35, 0);      // head
+  add([0.1,0.1,0.07],  0x111111, -0.14, 1.42, 0.26); // left eye
+  add([0.1,0.1,0.07],  0x111111,  0.14, 1.42, 0.26); // right eye
+  add([0.22,0.75,0.22],bodyCol, -0.51, 0.5, 0);    // left arm
+  add([0.22,0.75,0.22],bodyCol,  0.51, 0.5, 0);    // right arm
+  add([0.28,0.7,0.28], 0x111133,-0.2, -0.35, 0);   // left leg
+  add([0.28,0.7,0.28], 0x111133, 0.2, -0.35, 0);   // right leg
+}
+
+function animCustIn(done) {
+  custGroup.position.set(0, 0.88, -5.5);
+  custGroup.visible = true;
+  const t0 = performance.now();
+  (function step(){
+    const p = Math.min((performance.now()-t0)/900,1);
+    const e = 1-Math.pow(1-p,3);
+    custGroup.position.z = -5.5 + (-3.6 - (-5.5))*e;
+    custGroup.position.y = 0.88 + Math.sin(p*Math.PI*4)*0.06*(1-p);
+    if(p<1) requestAnimationFrame(step);
+    else if(done) done();
+  })();
+}
+
+function animCustOut(done) {
+  const z0 = custGroup.position.z;
+  const t0 = performance.now();
+  (function step(){
+    const p = Math.min((performance.now()-t0)/600,1);
+    custGroup.position.z = z0 + (-6.5 - z0)*p;
+    if(p<1) requestAnimationFrame(step);
+    else { custGroup.visible=false; if(done) done(); }
+  })();
+}
+
+function bounceCust(times=3) {
+  let n=0;
+  const y0=custGroup.position.y;
+  (function go(){
+    if(n>=times*2) return;
+    const up = n%2===0;
+    const y1 = up ? y0+0.35 : y0;
+    const t0=performance.now();
+    (function step(){
+      const p=Math.min((performance.now()-t0)/180,1);
+      custGroup.position.y=y0+(y1-y0)*p;
+      if(p<1) requestAnimationFrame(step);
+      else{ n++; go(); }
+    })();
+  })();
+}
+
+function shakeCust() {
+  let n=0;
+  const x0=custGroup.position.x;
+  (function go(){
+    if(n>=8){ custGroup.position.x=x0; return; }
+    const x1 = x0+(n%2===0?0.22:-0.22);
+    const t0=performance.now();
+    (function step(){
+      const p=Math.min((performance.now()-t0)/70,1);
+      custGroup.position.x=x0+(x1-x0)*p;
+      if(p<1) requestAnimationFrame(step);
+      else{ n++; go(); }
+    })();
+  })();
+}
+
+// ─────────────────────────────────────────────
+//  GAME LOGIC
+// ─────────────────────────────────────────────
+
+function makeOrder() {
+  const shells   = INGREDIENTS.filter(i=>i.group==='shell');
+  const proteins = INGREDIENTS.filter(i=>i.group==='protein');
+  const toppings = INGREDIENTS.filter(i=>i.group==='topping');
+
+  const shell   = shells  [Math.floor(Math.random()*shells.length)];
+  const protein = proteins[Math.floor(Math.random()*proteins.length)];
+  const shuffled= [...toppings].sort(()=>Math.random()-0.5);
+  const count   = 2 + Math.floor(Math.random()*3);
+  return [shell, protein, ...shuffled.slice(0,count)];
+}
+
+function startCustomer() {
+  const idx = G.custIdx;
+  G.currentOrder = makeOrder();
+  G.currentTaco  = [];
+  G.phase        = 'building';
+  G.timerLeft    = G.timerMax;
+  G.timerOn      = true;
+
+  buildCustomer(idx);
+  animCustIn();
+
+  // Update UI
+  document.getElementById('cust-num').textContent = idx+1;
+  renderOrder();
+  renderTaco();
+
+  const name   = NAMES[idx % NAMES.length];
+  const phrase = PHRASES[idx % PHRASES.length];
+  document.getElementById('customer-quote').innerHTML =
+    `${phrase}<br><b>— ${name}</b>`;
+  document.getElementById('serve-btn').disabled = true;
+
+  // Reset ingredient button highlights
+  document.querySelectorAll('.ing-btn').forEach(b=>b.classList.remove('used'));
+}
+
+function addIngredient(ing) {
+  if(G.phase !== 'building') return;
+
+  if(ing.group === 'shell') {
+    // Replace shell
+    const old = G.currentTaco.findIndex(i=>i.group==='shell');
+    if(old !== -1) G.currentTaco.splice(old,1);
+    G.currentTaco.unshift(ing);
+    buildShell3D(ing.id);
+  } else {
+    if(G.currentTaco.some(i=>i.id===ing.id)) {
+      showToast(`${ing.name} already added!`);
+      return;
+    }
+    G.currentTaco.push(ing);
+    if(G.currentTaco.some(i=>i.group==='shell')) addLayer3D(ing.id);
+  }
+
+  // Highlight button
+  document.querySelector(`.ing-btn[data-id="${ing.id}"]`)?.classList.add('used');
+
+  renderOrder();
+  renderTaco();
+
+  const hasShell = G.currentTaco.some(i=>i.group==='shell');
+  document.getElementById('serve-btn').disabled = !hasShell;
+}
+
+function serveTaco() {
+  if(G.phase !== 'building') return;
+  G.phase   = 'served';
+  G.timerOn = false;
+
+  const order = G.currentOrder;
+  const taco  = G.currentTaco;
+
+  let correct=0, missing=0, extras=0;
+  order.forEach(o => taco.some(t=>t.id===o.id) ? correct++ : missing++);
+  taco .forEach(t => order.some(o=>o.id===t.id) ? null : extras++);
+
+  const accuracy = correct / order.length;
+
+  let earned;
+  if(accuracy===1 && extras===0) earned=12;
+  else if(accuracy>=0.8)         earned=8;
+  else if(accuracy>=0.6)         earned=5;
+  else if(accuracy>=0.4)         earned=2;
+  else                           earned=0;
+
+  G.money += earned;
+  document.getElementById('money').textContent = G.money;
+
+  let title, body;
+  const name = NAMES[G.custIdx % NAMES.length];
+  if(accuracy===1 && extras===0){
+    title='⭐ PERFECT ORDER!';   body=`${name} is absolutely thrilled!`;  bounceCust(3);
+  } else if(accuracy>=0.8){
+    title='😊 Pretty Good!';    body=`${name} is happy!`;                 bounceCust(1);
+  } else if(accuracy>=0.6){
+    title='😐 Okay…';            body=`${name} is meh.`;
+  } else if(accuracy>=0.4){
+    title='😕 Not Great…';       body=`${name} is disappointed.`;          shakeCust();
+  } else {
+    title='😡 Wrong Taco!';      body=`${name} is upset!`;                 shakeCust();
+  }
+
+  const details = `✓ ${correct}/${order.length} correct` +
+    (missing?` · missing ${missing}`:'') +
+    (extras?` · ${extras} extra`:'');
+
+  showResult(title, body, `+$${earned}`, details);
+}
+
+function nextCustomer() {
+  document.getElementById('result-overlay').classList.remove('show');
+  clearTaco3D();
+
+  if(G.custIdx >= 9) {
+    showGameOver();
+    return;
+  }
+
+  animCustOut(() => {
+    G.custIdx++;
+    startCustomer();
+  });
+}
+
+function showGameOver() {
+  custGroup.visible = false;
+  document.getElementById('final-money').textContent = G.money;
+  const r = G.money>=100?'⭐⭐⭐ Taco Maestro!'
+          : G.money>=75 ?'⭐⭐ Great Chef!'
+          : G.money>=50 ?'⭐ Not Bad!'
+          : G.money>=25 ?'Keep Practicing!'
+          :               'Maybe try burritos? 😂';
+  document.getElementById('final-rating').textContent = r;
+  document.getElementById('gameover').classList.add('show');
+}
+
+function restartGame() {
+  document.getElementById('gameover').classList.remove('show');
+  G.money   = 0;
+  G.custIdx = 0;
+  document.getElementById('money').textContent = '0';
+  clearTaco3D();
+  startCustomer();
+}
+
+// ─────────────────────────────────────────────
+//  UI RENDERING
+// ─────────────────────────────────────────────
+
+function renderOrder() {
+  const el = document.getElementById('order-items');
+  el.innerHTML = '';
+  G.currentOrder.forEach(ing => {
+    const ticked = G.currentTaco.some(t=>t.id===ing.id);
+    const div = document.createElement('div');
+    div.className = 'order-item' + (ticked?' ticked':'');
+    div.innerHTML = `<span>${ing.emoji}</span><span>${ing.name}</span>`;
+    el.appendChild(div);
+  });
+}
+
+function renderTaco() {
+  const el = document.getElementById('taco-items');
+  el.innerHTML = '';
+  G.currentTaco.forEach(ing => {
+    const inOrder = G.currentOrder.some(o=>o.id===ing.id);
+    const div = document.createElement('div');
+    div.className = 'taco-item' + (inOrder?'':' extra');
+    div.innerHTML = `<span>${ing.emoji}</span><span>${ing.name}</span>${inOrder?'':'<span> ✗</span>'}`;
+    el.appendChild(div);
+  });
+}
+
+function showResult(title, body, money, details) {
+  document.getElementById('res-title').textContent   = title;
+  document.getElementById('res-body').textContent    = body;
+  document.getElementById('res-money').textContent   = money;
+  document.getElementById('res-details').textContent = details;
+  document.getElementById('result-overlay').classList.add('show');
+}
+
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove('show'), 1600);
+}
+
+// ─────────────────────────────────────────────
+//  INGREDIENT BUTTONS
+// ─────────────────────────────────────────────
+
+(function buildIngBar() {
+  const bar = document.getElementById('ing-bar');
+  INGREDIENTS.forEach(ing => {
+    const btn = document.createElement('button');
+    btn.className = 'ing-btn';
+    btn.dataset.id = ing.id;
+    btn.innerHTML  = `<span class="em">${ing.emoji}</span><span>${ing.name}</span>`;
+    btn.addEventListener('click', ()=>addIngredient(ing));
+    bar.appendChild(btn);
+  });
+})();
+
+document.getElementById('serve-btn') .addEventListener('click', serveTaco);
+document.getElementById('next-btn')  .addEventListener('click', nextCustomer);
+document.getElementById('play-again').addEventListener('click', restartGame);
+
+// ─────────────────────────────────────────────
+//  RENDER LOOP
+// ─────────────────────────────────────────────
+
+let last = performance.now();
+
+function loop() {
+  requestAnimationFrame(loop);
+
+  const now   = performance.now();
+  const delta = (now - last) / 1000;
+  last = now;
+
+  // Timer
+  if(G.timerOn) {
+    G.timerLeft -= delta;
+    const pct = Math.max(0, G.timerLeft / G.timerMax * 100);
+    const fill = document.getElementById('timer-fill');
+    fill.style.width = pct + '%';
+    if(pct < 25) fill.style.background = '#ff2200';
+    else if(pct < 55) fill.style.background = 'linear-gradient(to right,#ff4500,#ffa500)';
+    else fill.style.background = 'linear-gradient(to right,#ff4500,#ffd700)';
+
+    if(G.timerLeft <= 0 && G.phase === 'building') {
+      G.timerLeft = 0;
+      showToast("Time's up! Auto-serving…");
+      setTimeout(serveTaco, 600);
+    }
+  }
+
+  // Idle customer sway
+  if(custGroup.visible && G.phase === 'building') {
+    custGroup.rotation.y = Math.sin(now/1200)*0.08;
+  }
+
+  // Animated lights
+  signGlow.intensity = 1.6 + Math.sin(now/600)*0.25;
+  lampBulb.intensity = 1.1 + Math.sin(now/400)*0.1;
+
+  renderer.render(scene, camera);
+}
+
+// ─────────────────────────────────────────────
+//  RESIZE
+// ─────────────────────────────────────────────
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ─────────────────────────────────────────────
+//  START
+// ─────────────────────────────────────────────
+
+startCustomer();
+loop();
+</script>
+</body>
+</html>
